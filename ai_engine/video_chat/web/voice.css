@@ -1,0 +1,5 @@
+/* Voice diagnostics stay local and contain no recording/transcript. */
+.input-status{display:grid;grid-template-columns:auto minmax(90px,1fr);gap:8px 14px;align-items:center;margin:12px 0 20px;color:#405575;font-size:12px}
+.input-status meter{width:100%;height:12px}
+.input-status small{grid-column:1/-1;color:#657693;line-height:1.5}
+.message.uncertain .bubble{border:1px dashed #a58b52}

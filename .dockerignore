@@ -1,6 +1,14 @@
 # Ignore virtual environment
 .venv/
 venv/
+AI-engine/
+_archive/
+artifacts/
+.opencode/
+models/
+tools/ollama/
+*.env
+**/.env
 
 # Python cache files
 __pycache__/
@@ -20,6 +28,7 @@ node_modules/
 
 # Databases (if local dev only)
 chroma_db/
+ai_engine/chroma_db.broken/
 rag/chroma_db/
 *.sqlite3
 

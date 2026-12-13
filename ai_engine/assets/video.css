@@ -1,0 +1,10 @@
+/* Only the existing Video Chat route. Its media UI is isolated from legacy CSS. */
+.mm-video-boot { position:fixed; inset:0; display:flex; flex-direction:column; justify-content:center; align-items:center; background:linear-gradient(130deg,#eef2f9,#e4eaf5); color:#1b2748; font:16px Inter,Arial,sans-serif; }
+.mm-video-boot strong { font-size:30px; letter-spacing:-1px; }.mm-video-boot p { margin:18px 0 10px; }.mm-video-boot small { color:#5f6b85; font-size:12px; }
+html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
+  margin:0!important; padding:0!important; background:#eaf0f7!important; overflow:hidden!important;
+}
+[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [data-testid="stHeader"], [data-testid="stToolbar"], [data-testid="stDecoration"], footer { display:none!important; }
+[data-testid="stMainBlockContainer"] { max-width:none!important; padding:0!important; margin:0!important; }
+.st-key-mm_video_page { position:fixed!important; inset:0!important; width:100vw!important; height:100dvh!important; z-index:1000; overflow:hidden!important; padding:0!important; gap:0!important; }
+.st-key-mm_video_page > div, .st-key-mm_video_page [data-testid="stElementContainer"], .st-key-mm_video_page [data-testid="stIFrame"], .st-key-mm_video_page iframe { width:100%!important; height:100dvh!important; max-height:none!important; padding:0!important; margin:0!important; border:0!important; }

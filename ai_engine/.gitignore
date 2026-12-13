@@ -1,0 +1,11 @@
+# Package-local generated files are ignored here as a second line of defense.
+__pycache__/
+*.py[cod]
+*.log
+*.db
+.env
+.venv/
+chroma_db/
+data/*.json
+data/*.jsonl
+data/*.csv
