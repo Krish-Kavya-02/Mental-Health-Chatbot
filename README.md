@@ -1,240 +1,304 @@
 # MindMate
 
-MindMate is a Next.js + FastAPI supportive wellbeing companion. The Next.js
-client provides a calm, light UI for reflecting and grounding; FastAPI keeps
-safety, providers, retrieval, storage, and the local Video Chat transport in
-Python. It is not a therapist, diagnosis tool, crisis service, or replacement
-for professional care.
+**A privacy-first, safety-guarded mental wellbeing companion built with Next.js, FastAPI, local RAG, and echo-safe real-time Voice & Video.**
 
-## Video Chat — automatic voice with echo protection
+MindMate pairs a calm, light-mode Next.js interface with a Python FastAPI backend that keeps safety checks, OAuth/API credentials, local vector retrieval, journaling, and real-time voice/vision pipelines under explicit user consent on your own machine.
 
-Video Chat automatically submits recognized speech and plays short spoken
-replies. It uses **Groq `whisper-large-v3`** for transcription and the saved
-ChatGPT connection with **GPT-6 Luna / reasoning effort `none`** for replies.
-There is no local Whisper fallback. Speech output and camera analysis stay local;
-missing cloud access produces an actionable error or labelled local support.
+> [!IMPORTANT]
+> **Non-Clinical Disclaimer:** MindMate is a supportive reflection and grounding companion—not a therapist, medical device, diagnostic tool, crisis service, or substitute for professional care. Language-based mood signals and facial cues are explicitly surfaced as uncertain, non-clinical estimates.
 
-1. Open **Settings → Voice & video → Groq speech-to-text**.
-2. Save a Groq API key from <https://console.groq.com/keys> in the password field.
-   ChatGPT sign-in does **not** provide Groq access. Alternatively set
-   `GROQ_API_KEY` in your ignored `ai_engine/.env` and restart the app; an
-   environment key takes precedence over a saved key.
-3. Press **Test Groq connection**. This explicitly checks key/model access
-   without uploading audio. Merely opening Settings does not contact Groq.
-4. Connect ChatGPT in **Settings → AI & connections** for generated replies.
-5. Open **Video Chat**, enable **Microphone** if wanted, and press **Start session**.
-   The short dialog discloses online processing; speech recognition and AI replies
-   are included on Start without additional provider switches. Merely opening
-   the page never starts capture or inference. Camera, facial cues and saving
-   remain separate choices. With Microphone off, type instead.
+---
 
-**Echo protection:** the microphone track and audio uploads pause during assistant
-playback, including gaps between sentences, and resume automatically after a
-600 ms echo-clear delay. The server also rejects playback/tail audio before VAD
-or transcription. Click **Talk now** on the microphone control to interrupt a
-reply; speaking over the assistant is deliberately not treated as a new turn.
-Both Piper and device-local browser voices use the same protection.
+## Table of Contents
 
-The key stays server-side in the existing keyring/encrypted store. Only opted-in
-utterances are uploaded as in-memory mono 16 kHz WAV files. MindMate does not
-save raw audio; Groq's own terms/retention policy apply. Missing/invalid keys,
-permission errors, rate limits and network failures have actionable messages,
-not a silent local fallback. Persistent Groq errors pause microphone capture.
+- [Core Experiences](#core-experiences)
+- [System Architecture](#system-architecture)
+- [Safety, Privacy & Consent](#safety-privacy--consent)
+- [Voice & Video Pipeline](#voice--video-pipeline)
+- [RAG & Digital Therapeutic Twin](#rag--digital-therapeutic-twin)
+- [Tech Stack](#tech-stack)
+- [Getting Started](#getting-started)
+- [Configuration & Providers](#configuration--providers)
+- [Project Structure](#project-structure)
+- [Testing & Evaluation](#testing--evaluation)
+- [Troubleshooting](#troubleshooting)
+- [Documentation](#documentation)
 
-The explicit `scripts/setup_video_chat.py --download` command installs only
-local Piper/face assets, never Whisper weights. Old Ollama binaries, model weights,
-and installer downloads are not retained in this workspace.
-See [`docs/video-chat/ECHO_PROTECTION.md`](docs/video-chat/ECHO_PROTECTION.md)
-for the current pipeline and limitations. Sub-second generated voice replies and
-physical microphone/speaker accuracy are not guaranteed.
+---
 
-## Chat feature
+## Core Experiences
 
-The integrated **Chat with MindMate** route is available from the sidebar and
-keeps the existing Video Chat, Journal/Life Map, Insights, Digital Therapeutic
-Twin, Resources, and Settings routes intact.
+MindMate organizes support across seven focused routes served from a responsive Next.js shell:
 
-Included behavior:
+| Route | View | Key Capabilities |
+|---|---|---|
+| `/` | **Home** | Calm landing space with quick entry points to Chat, Video Check-in, Journal, Insights, My Twin, and a built-in guided breathing pause. |
+| `/chat` | **Chat** | Sentence-buffered SSE streaming, local input/output safety checks, Stop/Retry/Copy actions, local `.txt`/`.md`/`.pdf` extraction (up to 5 MB), asynchronous dictation, explicit Conversation Notes CRUD, and truthful status badges (`Private · Cloud AI`, `AI not connected`, `Offline`). |
+| `/video` | **Video Chat** | Real-time voice & optional camera check-in over capability-scoped WebSockets with automatic utterance endpointing, echo-safe half-duplex playback, local MediaPipe facial cues, and reviewed session summaries. |
+| `/journal` | **Journal & Life Map** | Local journaling and optional evidence-verified life-event extraction stored in a dedicated SQLite database (`life_map.db`), with pattern discovery and follow-up tracking. |
+| `/insights` | **Insights** | Read-only analytics over rolling `7d`, `30d`, and `All` windows showing bounded language-estimate timelines, scored follow-ups, observed reply styles, and inspectable source tables. |
+| `/twin` | **My Twin** | Transparent view of the optional adaptive personalization engine, strategy associations, recent activity, and searchable/exportable/deletable reviewed memories. |
+| `/settings` | **Settings** | Granular consent toggles, ChatGPT OAuth sign-in, OpenAI-compatible endpoint setup, Groq key management with one-click connection testing, and local data controls. |
 
-- local input safety check and offline crisis response before any provider call;
-- sentence-buffered streaming with an output Governor on every sentence;
-- Stop/cancellation support in the provider boundary, Retry, Copy, and explicit
-  Save to notes actions;
-- truthful provider badge: `Private · Cloud AI`, `AI not connected`, or
-  `Offline`;
-- a compact, viewport-height light chat surface with the notes card intact;
-  the top-right gear/avatar controls are removed, as requested; only the message
-  thread scrolls, and smaller screens open notes in a dialog;
-- local `.txt`, `.md`, and `.pdf` attachment extraction with a 5 MB file cap;
-  extracted text is sent only after the attachment notice is acknowledged and
-  cloud-AI consent is enabled;
-- asynchronous dictation through shared STT: Groq with voice permission and a
-  configured key, otherwise only an explicitly configured local Whisper adapter;
-  submitting a recording sends recognized words automatically, without a second
-  Send; cancellation discards late results and attachments still need acknowledgement;
-- local conversation notes CRUD, optional Journal handoff, and a dynamic privacy
-  footer;
-- consent-gated device history and Twin learning, with crisis-latched
-  personalization disabled;
-- fixture mode for the reference conversation: `?fixture=reference`;
-- non-content debug metrics: `?debug=1`.
+---
 
-The complete implementation notes are in [`docs/chat/`](docs/chat/), including
-the architecture, privacy contract, and latency guidance.
+## System Architecture
 
-## Setup
+MindMate separates browser rendering from sensitive logic across three loopback-bound services launched together via [`scripts/run_mindmate.py`](scripts/run_mindmate.py) or Docker [`entrypoint.sh`](entrypoint.sh):
 
-### Requirements
+```mermaid
+flowchart LR
+    Browser["Browser (Next.js 16 / React 19)<br/>127.0.0.1:3000"]
 
-- Python 3.10+ (the checked-in worker environment uses Python 3.12);
-- a virtual environment;
-- the dependencies in `requirements-backend.txt`;
-- Node.js 20+ and npm.
+    subgraph API["Main FastAPI Service (127.0.0.1:8000)"]
+        Routes["Chat SSE · Journal · Notes · Insights · Twin · Settings"]
+        Safety["Safety Governor & Crisis Registry"]
+        LLM["LLM Router (ChatGPT OAuth / OpenAI-Compatible / Offline)"]
+        RAG["Local RAG (ChromaDB + all-MiniLM-L6-v2)"]
+        Stores["SQLite & Encrypted Keyring/File Stores"]
+    end
 
-MindMate does not require a separate generation service. The existing
-HuggingFace embedding model and Chroma collection remain local.
+    subgraph Video["Capability-Scoped Video Transport (127.0.0.1:8503)"]
+        WS["Voice & Vision WebSockets"]
+        Audio["VAD · Half-Duplex Echo Guard · Piper TTS"]
+        Vision["Local MediaPipe Face Landmarker"]
+    end
 
-Install and run:
+    CloudLLM["External LLM<br/>(Opt-in Only)"]
+    GroqSTT["Groq Whisper STT<br/>(Opt-in Only)"]
+
+    Browser -- "REST & SSE" --> Routes
+    Browser -- "WebSockets + #cap token" --> WS
+    Routes --> Safety
+    Safety --> LLM
+    Routes --> RAG
+    Routes --> Stores
+    WS --> Audio
+    WS --> Vision
+    LLM -. "Scrubbed Context (Consented)" .-> CloudLLM
+    Audio -. "In-Memory WAV (Consented)" .-> GroqSTT
+```
+
+### Architectural Boundaries
+
+- **Loopback Isolation:** All three services bind to `127.0.0.1` by default, enforce strict CORS and privacy headers (`Cache-Control: no-store`, `Referrer-Policy: same-origin`, `X-Content-Type-Options: nosniff`), and keep API/OAuth credentials exclusively server-side.
+- **Capability-Scoped Media Sessions:** Each Video Chat tab receives an ephemeral `session_id` + capability token (`#cap=...` in the URL fragment rather than query logs) from `POST /session`.
+- **Fail-Safe Modularity:** Failures in optional components (vector retrieval, Life Map extraction, or Twin personalization) degrade gracefully and never block core conversation or crisis protection.
+
+---
+
+## Safety, Privacy & Consent
+
+### Deterministic Safety & Crisis Protection
+
+1. **Pre-Provider Crisis Detection:** Every incoming turn passes through `ai_engine.personalization.safety.is_crisis_message()` (plus bilingual Hindi/Hinglish intent checks in `safety_bridge.py` for Video Chat) **before** any retrieval, Twin update, or external LLM call.
+2. **Verified Crisis Registry & Output Guard:** Crisis responses are generated locally using only verified resources declared in [`ai_engine/chat/crisis.py`](ai_engine/chat/crisis.py) — **Tele-MANAS (`14416`)**, **KIRAN (`1800-599-0019`)**, **US `988`**, and the **IASP International Directory** (`https://www.iasp.info/suicidalthoughts/`). A sentence-level `OutputSafetyGuard` strips unverified phone numbers, URLs, markdown/emoji artifacts in voice, and unsafe clinical/medication claims before text reaches the user.
+3. **Session Crisis Latch:** Once triggered, the session latches into safety mode—suppressing cloud generation, Twin learning, Insights queries, and note suggestions until a fresh conversation begins.
+
+### Data Residency & Consent Matrix
+
+| Data / Artifact | Stays Local | Leaves Device (Only with Explicit Opt-In) |
+|---|---|---|
+| **Safety checks, crisis latch, consent flags (`consent.json`)** | Always | Never |
+| **OAuth tokens & API keys** | Always (OS keyring or owner-only encrypted fallback) | Never exposed to browser JS, logs, or URLs |
+| **Chat messages & attachments** | In-memory by default; persisted locally only if **Save chat history** is enabled | Sent to configured LLM only with **Cloud AI** consent (email/phone/card/SSN/IP/key patterns scrubbed; attachment text requires explicit notice acknowledgement) |
+| **Voice audio & camera frames** | Camera analysis (MediaPipe) and Piper TTS run strictly on-device; raw audio/frames are never saved | In-memory 16 kHz WAV utterances sent to Groq STT only with **Voice** consent + active session |
+| **Notes, Journal & Life Map (`chat_notes.sqlite3`, `life_map.db`)** | Always stored locally in SQLite | Never sent raw; optional bounded context only with consent |
+| **Telemetry & `?debug=1` metrics** | Local timing/provider metadata only | Never logs message text, prompts, responses, tokens, or audio |
+
+---
+
+## Voice & Video Pipeline
+
+Video Chat implements an **echo-safe half-duplex** pipeline engineered to prevent speaker playback from triggering false self-interruptions:
+
+1. **Capture & Adaptive VAD:** Browser `AudioWorklet` downsamples audio into timestamped 20 ms mono 16 kHz PCM16 frames. Server-side VAD applies a 400 ms pre-roll, 60 ms onset debounce, 450 ms silence endpointing, and a 20-second utterance ceiling.
+2. **Echo Protection:** Browser tracks and uploads pause whenever assistant audio is queued, decoding, or playing (including inter-sentence gaps) and wait for a configurable echo tail (`MINDMATE_VIDEO_ECHO_TAIL_MS`, default `600 ms`) before resuming. Stale pre-resume frames are dropped on both client and server. Click **Talk now** (or press `M` to mute) to interrupt playback intentionally.
+3. **Transcription (`Groq`):** Consented utterances are encoded as in-memory WAVs and transcribed via **Groq `whisper-large-v3`** (with `GROQ_API_KEY` resolved from environment or encrypted credential storage). There is no silent local Whisper fallback in Video Chat; missing keys or API errors surface actionable guidance and pause capture.
+4. **Spoken Replies (`Luna` + Local TTS):** `LunaDialogue` streams short, voice-first sentences via saved ChatGPT OAuth (`gpt-6-luna`, `reasoning.effort: "none"`), passes each sentence through `OutputSafetyGuard`, and plays audio via a device-local browser voice or prewarmed local **Piper TTS** (`en_US-lessac-medium.onnx`).
+5. **Local Vision Cues:** Optional camera frames are rate-limited (`MINDMATE_VIDEO_FRAME_RATE=2`) and analyzed locally with **MediaPipe Face Landmarker** blendshapes smoothed via a 2.5-second EMA, automatically pausing under CPU/RAM pressure so voice remains responsive.
+
+---
+
+## RAG & Digital Therapeutic Twin
+
+- **Unified Grounding Corpus (`MindMate-v1`):** Built by [`scripts/build_dataset.py`](scripts/build_dataset.py) from three Hugging Face datasets (`ShenLab/MentalChat16K`, `NickyNicky/nlp-mental-health-conversations`, and `google-research-datasets/go_emotions`), chunked to keep Q&A pairs intact, embedded locally with **`all-MiniLM-L6-v2`**, and persisted in **ChromaDB** (`ai_engine/chroma_db/`). Trivial greetings and emotional narration skip cold retrieval to keep latency low.
+- **Digital Therapeutic Twin (`ai_engine/personalization/`):** An optional, consent-gated **Thompson Sampling** contextual engine that selects among four non-clinical conversational styles:
+  - **Validation** — Reflecting and normalizing emotions before problem-solving
+  - **Reframing** — Offering a gentle alternative perspective as an invitation
+  - **Grounding** — Suggesting a brief present-moment or sensory anchor
+  - **Psychoeducation** — Sharing plain-language, non-diagnostic context about stress and coping
+- **Resilient Storage:** `open_local_engine()` validates SQLite integrity on startup, preserving any unreadable legacy database with automatic recovery backups in `ai_engine/data/twin-recovery/` and surfacing clear state indicators in Insights and My Twin.
+
+---
+
+## Tech Stack
+
+| Layer | Technologies |
+|---|---|
+| **Frontend** | Next.js `16.4.6`, React `19.3.1`, TypeScript `5.8.2`, ESLint `9`, Self-hosted Inter font & SVG icon system |
+| **Backend & Transport** | Python `3.10+` (tested on `3.12`), FastAPI, Uvicorn, Pydantic, HTTPX, WebSockets, Server-Sent Events (SSE) |
+| **LLM & Speech Integrations** | OpenAI Responses API via PKCE ChatGPT OAuth (`ai_engine/llm/oauth.py`), OpenAI-compatible endpoints, Groq Whisper API (`whisper-large-v3` / `whisper-large-v3-turbo`) |
+| **Retrieval & Local ML** | ChromaDB, LangChain (`langchain-core`, `langchain-community`, `langchain-text-splitters`), Sentence Transformers (`all-MiniLM-L6-v2`), MediaPipe, OpenCV, Piper TTS (`piper-tts`), `faster-whisper`, SciPy, NumPy |
+| **Security & Persistence** | OS `keyring` + `cryptography` encrypted fallback, PyJWT, SQLite (`personalization.db`, `life_map.db`, `chat_notes.sqlite3`) |
+| **Testing & Benchmarking** | `pytest`, Playwright (synthetic audio/video & fake-provider fixtures), `rag_bench` |
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+- **Python** `3.10+` (`3.12` recommended)
+- **Node.js** `20+` and **npm**
+
+### Local Installation & Launch
 
 ```bash
+# 1. Create and activate a virtual environment
 python -m venv .venv
-# Windows
+# Windows (PowerShell / cmd):
 .venv\Scripts\activate
-# macOS/Linux
+# macOS / Linux:
 source .venv/bin/activate
+
+# 2. Install Python and frontend dependencies
 pip install -r requirements-backend.txt
 npm ci --prefix frontend
+
+# 3. Configure environment variables (optional for offline mode)
+cp ai_engine/.env.example ai_engine/.env
+
+# 4. Launch the full stack (Frontend :3000, API :8000, Video :8503)
 python scripts/run_mindmate.py
 ```
 
-The launcher starts the Next.js client at `http://127.0.0.1:3000`, the JSON
-FastAPI service at `http://127.0.0.1:8000`, and the capability-scoped Video Chat
-transport at `http://127.0.0.1:8503`. Use `--no-browser` to suppress automatic
-browser opening, or pass `--web-port`, `--api-port`, and `--video-port` to
-change local ports. The services are intentionally bound to loopback.
+#### Useful Launcher Options
 
-## Provider configuration
+```bash
+python scripts/run_mindmate.py --no-browser
+python scripts/run_mindmate.py --web-port 3000 --api-port 8000 --video-port 8503
+```
 
-The primary path is **Sign in with ChatGPT OAuth**, implemented in
-`ai_engine/llm/oauth.py` with protected credential storage, PKCE, a loopback
-callback, account-visible model discovery, and the official Responses API.
-The default fallback order is ChatGPT OAuth, an OpenAI-compatible endpoint,
-and a calm safe response. The fake provider is available
-for tests.
+Once running:
+- **Web App:** `http://127.0.0.1:3000`
+- **FastAPI Swagger Docs:** `http://127.0.0.1:8000/api/docs`
+- **Video Media Transport:** `http://127.0.0.1:8503`
 
-To connect ChatGPT, open **Settings → AI Provider**, enable **Use a cloud AI
-provider for replies**, and press **Continue with ChatGPT**. The browser sign-in
-is a one-time human step. MindMate stores OAuth credentials only in the OS
-keyring or its encrypted, owner-only fallback file; tokens never enter browser
-JavaScript, cookies, URLs, logs, or responses. Plan usage can be reviewed at
-[ChatGPT Usage settings](https://chatgpt.com/settings/usage).
+### Optional Assets: Video Models & Vector Index
+
+MindMate never downloads large model binaries silently during a live session. Run these explicit commands only if needed:
+
+```bash
+# Download local Piper TTS voice and MediaPipe face landmarker assets into models/video-chat/
+python scripts/setup_video_chat.py --download
+
+# Build the MindMate-v1 corpus and persist the local ChromaDB vector store
+python scripts/build_dataset.py
+python -m ai_engine.vector_store
+```
+
+### Docker
+
+The included [`Dockerfile`](Dockerfile) and [`entrypoint.sh`](entrypoint.sh) package Python `3.12-slim`, build the production Next.js frontend, and expose ports `3000`, `8000`, and `8503`:
+
+```bash
+docker build -t mindmate .
+docker run --rm -p 3000:3000 -p 8000:8000 -p 8503:8503 mindmate
+```
+
+---
+
+## Configuration & Providers
+
+### Connecting AI & Voice Providers
+
+1. **ChatGPT OAuth (Primary):** Open **Settings → AI & connections**, enable cloud-AI consent, and click **Continue with ChatGPT**. MindMate completes a one-time PKCE OAuth flow via a local loopback callback and stores tokens securely in the OS keyring or encrypted owner-only file.
+2. **OpenAI-Compatible Endpoints:** Enter any HTTPS endpoint (or loopback `http://127.0.0.1` / `localhost` URL), model name, and API key in **Settings**. Keys remain server-side.
+3. **Groq Speech-to-Text:** Add a Groq API key (`gsk_...`) from [console.groq.com/keys](https://console.groq.com/keys) in **Settings → Voice & video** and click **Test Groq connection** (verifies access without uploading audio), or set `GROQ_API_KEY` in `ai_engine/.env`.
+4. **Offline Mode:** MindMate remains functional without cloud credentials via safe grounding fallback responses, local journaling, Notes, and pre-existing local data.
+
+### Environment Variables
+
+Copy [`ai_engine/.env.example`](ai_engine/.env.example) to `ai_engine/.env` (gitignored). Never commit secrets or `.env` files.
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `LLM_PROVIDER` | Provider selection | `chatgpt_oauth` |
-| `LLM_FALLBACKS` | Ordered fallback names | `openai_compatible,fake` |
-| `LLM_TIMEOUT` | Provider request timeout (seconds) | `45` |
-| `LLM_MAX_TOKENS` | Common output cap | `256` |
-| `LLM_TEMPERATURE` | Common temperature (not sent to SIWC Responses) | `0.2` |
-| `LLM_CHATGPT_OAUTH_MODEL` | Optional account-visible model slug | library: discovered; this installation: `gpt-6-luna` |
-| `LLM_CHATGPT_OAUTH_REASONING_EFFORT` | Optional Responses `reasoning.effort` | this installation: `none` (GPT-6 Luna's lowest supported setting) |
-| `OPENAI_BASE_URL` | OpenAI-compatible base URL | `https://api.openai.com/v1` |
-| `OPENAI_API_KEY` | Optional compatible-provider key | empty |
-| `OPENAI_MODEL` | Compatible-provider model | `gpt-4o-mini` |
-| `LLM_OPENAI_COMPATIBLE_BASE_URL` | Explicit compatible base URL | empty |
-| `LLM_OPENAI_COMPATIBLE_API_KEY` | Explicit compatible key | empty |
-| `LLM_OPENAI_COMPATIBLE_MODEL` | Explicit compatible model | `gpt-4o-mini` |
-| `CHATGPT_OAUTH_STORAGE_PATH` | Protected local OAuth credential file | OS config path |
-| `CHATGPT_OAUTH_STORAGE_KEY` | Optional deployment-specific storage key | machine/user binding |
-| `GROQ_API_KEY` | Optional hosted Whisper transcription key | empty |
-| `GROQ_STT_MODEL` | Groq transcription model | `whisper-large-v3-turbo` |
-| `MINDMATE_WHISPER_MODEL` | Optional local Whisper model path | empty |
-| `MINDMATE_ENABLE_RETRIEVAL` | Enable local vector retrieval | `1` |
+| `LLM_PROVIDER` | Primary provider (`chatgpt_oauth`, `openai_compatible`, `fake`) | `chatgpt_oauth` |
+| `LLM_FALLBACKS` | Ordered fallback provider list | `openai_compatible,fake` |
+| `LLM_TIMEOUT` | Provider HTTP timeout (seconds) | `45` |
+| `LLM_MAX_TOKENS` | Maximum output tokens per turn | `256` |
+| `LLM_TEMPERATURE` | Sampling temperature (omitted for Responses API) | `0.2` |
+| `LLM_CHATGPT_OAUTH_MODEL` | Account-visible ChatGPT model slug | `gpt-6-luna` |
+| `LLM_CHATGPT_OAUTH_REASONING_EFFORT` | Responses `reasoning.effort` (`none`, `low`, `medium`, `high`, `xhigh`, `max`) | `none` |
+| `OPENAI_BASE_URL` / `OPENAI_API_KEY` / `OPENAI_MODEL` | Standard OpenAI-compatible endpoint settings | `https://api.openai.com/v1` / empty / `gpt-4o-mini` |
+| `LLM_OPENAI_COMPATIBLE_*` | Explicit override prefix for compatible endpoint settings | empty / `gpt-4o-mini` |
+| `CHATGPT_OAUTH_STORAGE_PATH` / `CHATGPT_OAUTH_STORAGE_KEY` | Encrypted OAuth fallback file path and deployment key | OS config path / machine-user bound |
+| `GROQ_API_KEY` | Hosted Whisper key (overrides UI-saved key when set) | empty |
+| `MINDMATE_VIDEO_GROQ_MODEL` / `MINDMATE_VIDEO_GROQ_TIMEOUT` | Video Chat Groq STT model & timeout (seconds) | `whisper-large-v3` / `15` |
+| `MINDMATE_VIDEO_ECHO_TAIL_MS` | Half-duplex mic resume delay after playback (`300–2000` ms) | `600` |
+| `MINDMATE_VIDEO_FRAME_RATE` | Local MediaPipe analysis cap (FPS) | `2` |
+| `GROQ_STT_MODEL` | Chat dictation Groq STT model | `whisper-large-v3-turbo` |
+| `MINDMATE_WHISPER_MODEL` / `WHISPER_MODEL_PATH` | Optional local Whisper path for Chat dictation only | empty |
+| `MINDMATE_ENABLE_RETRIEVAL` | Toggle local ChromaDB vector retrieval (`1` / `0`) | `1` |
 | `MINDMATE_LIFE_MAP_PROVIDER` | Life Map extractor (`auto`, `chatgpt_oauth`, `none`) | `auto` |
 
-Do not commit `.env` files, OAuth tokens, provider keys, audio, or message
-transcripts.
+---
 
-## Privacy and consent
-
-Before cloud generation, enable **Use a cloud AI provider for replies** in
-Settings and connect an account/provider. With that consent, the provider may
-receive the current message, a short rolling history, a few small retrieved
-snippets, and a minimal personalization summary. Obvious email, phone, card,
-SSN, IP, and API-key patterns are scrubbed where feasible. Raw Twin logs,
-audio, video, frames, emails, phone numbers, and IDs are not sent as cloud
-context. Attachment text is extracted locally and included only after an explicit
-attachment notice and cloud consent; original files are not stored.
-
-With voice consent enabled, the selected recording is sent to the configured
-Groq transcription endpoint. Audio is never persisted. Without voice consent,
-MindMate uses the existing on-device Whisper adapter only when speech-model
-weights are configured; otherwise it explains how to enable online dictation.
-Submitting a recording now transcribes and sends its words automatically; Cancel
-stops delivery of late results. Unknown ASR confidence does not qualify Twin learning.
-
-Safety checks, verified crisis resources, the crisis latch, explicitly saved
-notes, consent flags, and history (only after the device-history toggle is
-enabled) stay on this device. Logs and `?debug=1` metrics never include message
-text, prompts, responses, tokens, or audio.
-
-The verified crisis registry contains only resources declared in
-`ai_engine/chat/crisis.py`. The page never lets a model invent crisis phone
-numbers or URLs.
-
-## Project organization
-
-`frontend/` and `backend/` are the active application boundary. `ai_engine/`
-contains the reusable Python safety, provider, retrieval, storage,
-personalization, Journal, and Video Chat services. The old Streamlit page
-modules remain as compatibility code for the existing Python behavior suite;
-the launcher, Docker entrypoint, and supported browser path no longer start
-Streamlit.
-
-- [`docs/README.md`](docs/README.md): documentation index.
-- [`docs/PROJECT_STRUCTURE.md`](docs/PROJECT_STRUCTURE.md): folder roles and what not to delete.
-- [`artifacts/README.md`](artifacts/README.md): generated verification output; new screenshots/reports go here, not in `docs/`.
-- [`docs/CLEANUP.md`](docs/CLEANUP.md): cleanup scope and retained essentials.
-
-Old rollback source archives, migration records, historical reports and optional
-Ollama downloads/runtime have been deleted at your request.
-
-### Active modules
+## Project Structure
 
 ```text
-frontend/app/                    Next.js pages and responsive UI
-frontend/lib/api.ts              Browser-to-FastAPI client
-backend/main.py                  FastAPI JSON, Chat, Journal, Notes and Twin API
-backend/video_server.py          FastAPI capability-scoped Video Chat server
-ai_engine/chat_page.py           Legacy Streamlit compatibility page
-ai_engine/chat/                  Safety, streaming, providers, notes, files
-ai_engine/llm/                   OAuth, compatible provider, fake provider
-ai_engine/retrieval.py           Local RAG query understanding/retrieval
-ai_engine/personalization/       Safety Governor and Digital Therapeutic Twin
-ai_engine/life_map/              Consent-gated Journal/Life Map storage
-ai_engine/video_chat/            Existing consent-gated Video Chat/STT/TTS
-docs/chat/                      Chat architecture, privacy and latency guidance
-scripts/                        App launcher, setup, verification and benchmarks
-tests/                          Unit/integration/browser-fixture coverage
-rag_bench/                      Retrieval evaluation package and its tests
-artifacts/                      Generated reports/screenshots/runtime logs; ignored by Git
+MindMate/
+├── frontend/                   # Active Next.js 16 + React 19 + TypeScript client
+│   ├── app/                    # Routes: Home, Chat, Video, Journal, Insights, Twin, Settings
+│   ├── lib/                    # Typed browser API client, chat helpers, and SVG icons
+│   └── public/                 # Local fonts and illustrations
+├── backend/                    # Active FastAPI application layer
+│   ├── main.py                 # Entrypoint for JSON/SSE API (:8000)
+│   ├── app.py                  # FastAPI factory, privacy headers, attachment & dictation routes
+│   ├── chat_api.py             # Chat streaming, cancellation, retry & Life Map ingestion
+│   ├── data_api.py             # Notes, Journal, Life Map, Insights & Twin endpoints
+│   ├── settings_api.py         # Consent, provider switching, OAuth & Groq endpoints
+│   └── video_server.py         # Dedicated capability-scoped Video Chat transport (:8503)
+├── ai_engine/                  # Core Python domain services
+│   ├── chat/                   # Safety guard, verified crisis registry, streaming, STT, notes
+│   ├── llm/                    # OAuth PKCE client, circuit breaker, keyring/encrypted store
+│   ├── personalization/        # Digital Therapeutic Twin, Thompson Sampling, mood & DB recovery
+│   ├── life_map/               # Evidence-verified life-event extraction & SciPy pattern analysis
+│   ├── video_chat/             # VAD, echo protection, Piper TTS, MediaPipe vision & WebSockets
+│   ├── retrieval.py            # Local RAG query routing and bounded context assembly
+│   ├── vector_store.py         # ChromaDB + all-MiniLM-L6-v2 indexing
+│   └── data/                   # Gitignored local SQLite DBs, recovery backups & consent state
+├── rag_bench/                  # Standalone RAG precision, grounding & safety evaluation package
+├── scripts/                    # Unified launcher, asset setup, benchmarks & Playwright verifiers
+├── tests/                      # 44 unit, API migration, safety, OAuth & Playwright e2e test modules
+├── docs/                       # Architecture, privacy, latency, echo-protection & feature specs
+├── artifacts/                  # Gitignored verification outputs & screenshots
+├── Dockerfile                  # Production container image
+├── entrypoint.sh               # Multi-service container startup script
+└── requirements-backend.txt    # Pinned Python runtime dependencies
 ```
 
-## Testing
+---
 
-Run the complete suite:
+## Testing & Evaluation
+
+All unit, API, and browser fixture suites run against **fake providers, temporary SQLite stores, and synthetic media**—no live API keys or personal data are required.
+
+### Backend & Python Verification
 
 ```bash
-.venv\Scripts\python.exe -m pytest -q
+# Run the full Python test suite offline (no Hugging Face network calls)
+HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 .venv/Scripts/python.exe -m pytest -q
+
+# Run FastAPI & migration contract tests
+.venv/Scripts/python.exe -m pytest -q tests/test_fastapi_api.py tests/test_fastapi_migration.py
+
+# Run syntax & bytecode compilation checks
+.venv/Scripts/python.exe -m compileall -q ai_engine backend scripts tests
 ```
 
-Run the migrated API tests:
-
-```bash
-.venv\Scripts\python.exe -m pytest -q tests/test_fastapi_api.py tests/test_fastapi_migration.py
-```
-
-Check the Next.js client:
+### Frontend Quality Checks
 
 ```bash
 npm run lint --prefix frontend
@@ -243,132 +307,57 @@ npm run build --prefix frontend
 npm audit --prefix frontend --omit=dev
 ```
 
-Run the active-stack browser smoke checks while the launcher is running. Set
-the API to Offline support first (Settings → AI & connections) so the suite
-never contacts a cloud provider:
+### Browser End-to-End & UI Verification
 
 ```bash
-.venv\Scripts\python.exe scripts/verify_next_ui.py
+# Optional: install Playwright Chromium once
+.venv/Scripts/python.exe -m pip install playwright
+.venv/Scripts/python.exe -m playwright install chromium
+
+# Active Next.js + FastAPI smoke suite (run while scripts/run_mindmate.py is active in Offline mode)
+.venv/Scripts/python.exe scripts/verify_next_ui.py
+
+# Isolated synthetic Video Chat & echo-protection suite
+.venv/Scripts/python.exe scripts/verify_video_chat_ui.py
 ```
 
-Run the chat-focused checks:
+Generated screenshots and reports are written to `artifacts/` (see [`artifacts/README.md`](artifacts/README.md)). Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to override the Chromium binary path.
+
+### `rag_bench` Evaluation Harness
+
+`rag_bench` is an implementation-agnostic benchmark suite evaluating **retrieval precision**, **faithfulness / grounding**, **context management**, and **output safety** without leaking product prompts into scoring:
 
 ```bash
-.venv\Scripts\python.exe -m pytest -q tests/test_chat_core.py tests/test_chat_page.py
+# Run self-tests
+.venv/Scripts/python.exe -m pytest rag_bench/tests -q
+
+# Evaluate the dummy baseline or MindMate's local Chroma retriever
+python -m rag_bench run --adapter dummy
+PYTHONPATH=. python -m rag_bench run --adapter mindmate --mode retrieval
 ```
 
-Legacy browser verification remains available for regression coverage of the
-compatibility pages. The active-stack browser runner above checks the new
-Next.js + FastAPI routes, Chat, Notes, crisis handling, Journal, Video Chat,
-and mobile/tablet/desktop overflow.
+See [`rag_bench/README.md`](rag_bench/README.md) for full metrics definitions and end-to-end options.
 
-```bash
-.venv\\Scripts\\python.exe -m pip install playwright
-.venv\\Scripts\\python.exe -m playwright install chromium
-.venv\\Scripts\\python.exe scripts/verify_chat_ui.py
-```
-
-The browser runner starts an isolated fake-provider server on 8502, uses
-throwaway notes/consent, and captures desktop/tablet/mobile and interaction
-screenshots under `artifacts/chat/`. Other page runners use their respective
-`artifacts/<page>/` folders. It never signs in to your account or sends messages to a live AI.
-Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` if using an existing Chromium installation.
-
-For a network-free Python test run, set `HF_HUB_OFFLINE=1` and
-`TRANSFORMERS_OFFLINE=1` to keep embedding-model checks local.
-
-Run a syntax check:
-
-```bash
-.venv\Scripts\python.exe -m compileall -q ai_engine tests
-```
-
-All provider, OAuth, STT, attachment, safety, and UI tests use fakes or
-injected transports. No live credentials are required. A live connected reply
-is not claimed unless you sign in or configure a compatible endpoint yourself.
+---
 
 ## Troubleshooting
 
-### `AI not connected`
+| Symptom | Likely Cause & Fix |
+|---|---|
+| **Badge reads `AI not connected`** | Cloud consent is off or no provider is authenticated. Open **Settings → AI & connections**, connect ChatGPT (or save an OpenAI-compatible URL/key), and enable cloud replies. Note that `?fixture=reference` intentionally stays offline. |
+| **Dictation / Voice unavailable in Video Chat** | Video Chat requires a valid Groq key (`Settings → Voice & video` → **Test Groq connection**) plus **Microphone** enabled before clicking **Start session**. An environment `GROQ_API_KEY` takes precedence over a saved UI key. |
+| **Attachment upload rejected** | Attachments must be UTF-8 `.txt`, `.md`, or text-based `.pdf` files under **5 MB** (`<= 20,000` extracted characters), with attachments consent enabled and the notice acknowledged. Scanned image-only PDFs may have no extractable text. |
+| **High response latency** | Verify `LLM_CHATGPT_OAUTH_MODEL=gpt-6-luna` and `LLM_CHATGPT_OAUTH_REASONING_EFFORT=none` in `ai_engine/.env`. Append `?debug=1` in Chat to inspect per-stage latency without logging message content. |
+| **Corrupted legacy `personalization.db` notice** | MindMate automatically preserves the original file in `ai_engine/data/twin-recovery/` and creates a clean recovered database without blocking startup. |
 
-Open **Settings → AI Provider**, enable cloud-AI consent, and choose
-**Continue with ChatGPT**. If you prefer a compatible endpoint, enter its
-base URL and key in the same panel (the key is stored server-side only). The
-page remains usable through the calm offline response.
+---
 
-### Signed in, but Chat still shows “AI not connected”
+## Documentation
 
-Settings and Chat now share the same OAuth client and consent file. The
-credential store also checks its established encrypted fallback when Windows
-keyring reads succeed but writes fail. Reload `http://localhost:8501/?nav=chat`
-after sign-in. With cloud consent enabled, the badge should read
-**Private · Cloud AI**. Fixture mode (`?fixture=reference`) deliberately stays
-offline and must not be used to check a real connection.
+Deep-dive technical specifications live under [`docs/`](docs/README.md):
 
-If the badge is still disconnected, check **Settings → AI Provider** for missing
-plan permission or disabled cloud consent. Do not paste tokens into the chat.
-
-### Replies are slow / model and thinking settings
-
-This installation explicitly prefers **GPT-6 Luna (`gpt-6-luna`)** with
-**`reasoning.effort: "none"`**. Its account visibility and one real OAuth
-response were verified. The previous auto-selection already chose Luna but
-omitted the effort, leaving the provider's medium default in effect.
-
-Settings → AI Provider and Chat's info popover show the preference. `?debug=1`
-reports the actual provider/model, fallback flag and first-sentence/total
-latency without message content. Model/effort overrides are in your ignored
-`ai_engine/.env`; never commit that file.
-
-Chat now reuses speech/reply connections, skips catalog lookup for an explicit
-model, uses only one sentence safety buffer and repaints active work every 100 ms.
-Twin preparation no longer blocks painting the sent message. Emotional narration
-skips cold retrieval even when long; explicit technique/help requests may still
-use bounded retrieval (400 ms, four 600-character snippets).
-
-Provider/network latency still affects response time; sub-second answers are not
-guaranteed. See [`docs/chat/LATENCY.md`](docs/chat/LATENCY.md) for diagnostic timing
-and explicit synthetic benchmark commands. Historical measurement files were
-removed during cleanup; run a new benchmark when fresh measurements are needed.
-
-### Dictation is unavailable
-
-For **Video Chat**, save a Groq key in **Settings → Voice & video**, press
-**Test Groq connection**, then enable **Microphone** and press **Start session**
-in a new call. Local Whisper is not supported in Video Chat. The environment
-`GROQ_API_KEY`, if set, overrides the saved key; update it and restart if it is stale.
-
-For **Chat dictation only**, the existing optional `MINDMATE_WHISPER_MODEL`
-path remains supported, or enable Chat's separate Groq voice consent.
-No raw audio is saved by MindMate. Typing remains available in both routes.
-
-### An attachment cannot be read
-
-Use a UTF-8 `.txt`/`.md` file or a text-based `.pdf` under 5 MB. Scanned PDFs
-may not contain extractable text. The UI reports truncation and never stores the
-original file.
-
-### RAG is unavailable
-
-Retrieval is optional and local. The chat still works with the provider's
-bounded prompt or the offline grounding content. Rebuild the existing vector
-store only when the dataset is already available; retrieval failure must not
-blank the page.
-
-### Crisis response
-
-Crisis detection is local and bypasses the cloud provider. The session stays in
-the safety-latched tone until a new conversation is started; experimental Twin
-learning, suggestion chips, and note suggestions remain disabled in that
-session.
-
-## Human steps remaining for a real cloud run
-
-1. Start MindMate locally.
-2. Open Settings and complete the ChatGPT sign-in once (or configure an
-   OpenAI-compatible endpoint such as Groq/OpenAI/OpenRouter).
-3. If dictation through Groq is desired, supply `GROQ_API_KEY` and enable the
-   voice consent toggle.
-
-Automated browser tests use synthetic media and fake providers. They do not prove
-physical microphone accuracy or live-provider availability.
+- [`docs/PROJECT_STRUCTURE.md`](docs/PROJECT_STRUCTURE.md) — Directory layout and protected runtime/private directories
+- [`docs/chat/ARCHITECTURE.md`](docs/chat/ARCHITECTURE.md) · [`PRIVACY.md`](docs/chat/PRIVACY.md) · [`LATENCY.md`](docs/chat/LATENCY.md) — Chat streaming, privacy contract, and latency diagnostics
+- [`docs/video-chat/ARCHITECTURE.md`](docs/video-chat/ARCHITECTURE.md) · [`ECHO_PROTECTION.md`](docs/video-chat/ECHO_PROTECTION.md) — WebSocket protocol, VAD, half-duplex echo guard, and Piper/MediaPipe details
+- [`docs/life_map.md`](docs/life_map.md) — Evidence-first Journal/Life Map extraction and statistical safeguards
+- [`docs/twin/README.md`](docs/twin/README.md) · [`docs/insights/README.md`](docs/insights/README.md) — Digital Therapeutic Twin storage recovery and Insights read-model semantics
